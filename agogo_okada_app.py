@@ -10,7 +10,7 @@ st.set_page_config(page_title="Agogo Okada & Dispatch", page_icon="🏍️", lay
 st.title("🏍️ Agogo FastRide & Errand Dispatch")
 st.caption("Okada goes everywhere: Pick any landmark, school, washing base, or tap the map!")
 
-# 2. Load Live Spatial Layers from GeoPackage (Fast, Offline-Safe, Zero Password Needed)
+# 2. Load Live Spatial Layers from GeoPackage
 @st.cache_data
 def load_agogo_data():
     landmarks = gpd.read_file("agogo_data.gpkg", layer="landmarks")
@@ -26,11 +26,14 @@ if "custom_dropoff" not in st.session_state:
 if "active_trip" not in st.session_state:
     st.session_state.active_trip = None
 
-# Role Switch so both Passenger and Rider can view the active trip
-user_role = st.radio("Select View Mode:", ["🙋 Passenger Booking", "🏍️ Okada Rider View"], horizontal=True)
+# 3. View Mode Switch (Passenger vs. Okada Rider)
+view_mode = st.radio(
+    "Select View Mode:",
+    ["🙋 Passenger Booking", "🏍️ Okada Rider View"],
+    horizontal=True
+)
 
-if user_role == "🙋 Passenger Booking":
-    # 3. Passenger Booking Controls
+if view_mode == "🙋 Passenger Booking":
     st.subheader("1. Set Pickup & Drop-off")
     col1, col2 = st.columns(2)
 
@@ -136,17 +139,22 @@ if user_role == "🙋 Passenger Booking":
 
     st.success(f"**Matched Rider:** {nearest_rider['rider_name']} | Plate: **{nearest_rider['bike_plate']}**")
 
-    # 6. Confirm Booking + Fixed 1-Tap WhatsApp & Google Maps Turn-by-Turn Links
-    gmaps_route_url = f"https://google.com{pickup_lat},{pickup_lon}&destination={dropoff_lat},{dropoff_lon}&travelmode=two-wheeler"
+    # 6. Confirm Booking + Working Google Maps & WhatsApp Links
+    gmaps_route_url = (
+        f"https://google.com"
+        f"&origin={pickup_lat},{pickup_lon}"
+        f"&destination={dropoff_lat},{dropoff_lon}"
+        f"&travelmode=two-wheeler"
     )
     wa_text = urllib.parse.quote(
         f"🏍️ *NEW AGOGO FASTRIDE BOOKING*\n"
         f"📍 *Pickup:* {pickup_name}\n"
         f"🏁 *Drop-off:* {dropoff_name}\n"
         f"💰 *Agreed Fare:* GHS {fare_ghs:.2f}\n"
-        f"🗺️ *Turn-by-Turn Route:* {gmaps_route_url}"
+        f"🗺️ *Open Route:* {gmaps_route_url}"
     )
-  whatsapp_url = f"https://wa.me{nearest_rider['phone']}?text={wa_text}"
+    whatsapp_url = f"https://wa.me{nearest_rider['phone']}?text={wa_text}"
+
     if st.button("✅ Confirm Okada Booking", type="primary", use_container_width=True):
         st.session_state.active_trip = {
             "pickup_name": pickup_name,
@@ -155,38 +163,41 @@ if user_role == "🙋 Passenger Booking":
             "dropoff_coords": (dropoff_lat, dropoff_lon),
             "fare": fare_ghs,
             "distance": est_road_km,
-            "rider": nearest_rider["rider_name"],
-            "plate": nearest_rider["bike_plate"],
+            "rider_name": nearest_rider["rider_name"],
+            "bike_plate": nearest_rider["bike_plate"],
             "gmaps_url": gmaps_route_url,
-            "wa_url": whatsapp_url
+            "whatsapp_url": whatsapp_url,
         }
         st.balloons()
-        st.info(f"Booking Confirmed! **{nearest_rider['rider_name']}** is assigned to your trip.")
+
+    if st.session_state.active_trip:
+        trip = st.session_state.active_trip
+        st.info(f"Booking Confirmed! **{trip['rider_name']}** is assigned to your trip.")
         b1, b2 = st.columns(2)
         with b1:
-            st.link_button("📲 Send Trip to Rider on WhatsApp", whatsapp_url, use_container_width=True)
+            st.link_button("📲 Send Trip to Rider on WhatsApp", trip["whatsapp_url"], use_container_width=True)
         with b2:
-            st.link_button("🗺️ Open Turn-by-Turn Route (Google Maps)", gmaps_route_url, use_container_width=True)
+            st.link_button("🗺️ Open Turn-by-Turn Route (Google Maps)", trip["gmaps_url"], use_container_width=True)
 
 else:
     # 7. Okada Rider Active Trip View
     st.subheader("🏍️ Okada Rider Live Dispatch Dashboard")
     trip = st.session_state.active_trip
     if trip:
-        st.success(f"**Active Ride Assigned to:** {trip['rider']} ({trip['plate']})")
-        st.write(f"**📍 Pickup:** {trip['pickup_name']}")
-        st.write(f"**🏁 Drop-off:** {trip['dropoff_name']}")
-        st.write(f"**💰 Collect Fare:** GHS {trip['fare']:.2f} ({trip['distance']:.2f} km)")
-        st.link_button("🧭 Start Turn-by-Turn Navigation in Google Maps", trip["gmaps_url"], use_container_width=True)
+        st.success(f"**Active Ride Assigned to:** {trip['rider_name']} ({trip['bike_plate']})")
+        st.write(f"📍 **Pickup:** {trip['pickup_name']}")
+        st.write(f"🏁 **Drop-off:** {trip['dropoff_name']}")
+        st.write(f"💰 **Collect Fare:** GHS {trip['fare']:.2f} ({trip['distance']:.2f} km)")
+        st.link_button("🗺️ Start Turn-by-Turn Navigation in Google Maps", trip["gmaps_url"], use_container_width=True)
 
         rider_map = folium.Map(location=trip["pickup_coords"], zoom_start=15)
         folium.Marker(trip["pickup_coords"], popup="Pickup", icon=folium.Icon(color="green")).add_to(rider_map)
         folium.Marker(trip["dropoff_coords"], popup="Drop-off", icon=folium.Icon(color="red")).add_to(rider_map)
-        folium.PolyLine([trip["pickup_coords"], trip["dropoff_coords"]], color="blue", weight=5).add_to(rider_map)
+        folium.PolyLine([trip["pickup_coords"], trip["dropoff_coords"]], color="blue", weight=4).add_to(rider_map)
         st_folium(rider_map, width=700, height=380, key="rider_live_map")
 
         if st.button("🏁 Complete Trip", use_container_width=True):
             st.session_state.active_trip = None
             st.rerun()
     else:
-        st.info("No active ride right now. Switch to **Passenger Booking** to confirm a trip first!")
+        st.info("No active ride right now. Switch to 'Passenger Booking' to confirm a trip first!")
