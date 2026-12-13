@@ -137,11 +137,7 @@ if user_role == "🙋 Passenger Booking":
     st.success(f"**Matched Rider:** {nearest_rider['rider_name']} | Plate: **{nearest_rider['bike_plate']}**")
 
     # 6. Confirm Booking + Fixed 1-Tap WhatsApp & Google Maps Turn-by-Turn Links
-    gmaps_route_url = (
-        f"https://google.com"
-        f"&origin={pickup_lat},{pickup_lon}"
-        f"&destination={dropoff_lat},{dropoff_lon}"
-        f"&travelmode=two-wheeler"
+    gmaps_route_url = f"https://google.com{pickup_lat},{pickup_lon}&destination={dropoff_lat},{dropoff_lon}&travelmode=two-wheeler"
     )
     wa_text = urllib.parse.quote(
         f"🏍️ *NEW AGOGO FASTRIDE BOOKING*\n"
@@ -150,8 +146,7 @@ if user_role == "🙋 Passenger Booking":
         f"💰 *Agreed Fare:* GHS {fare_ghs:.2f}\n"
         f"🗺️ *Turn-by-Turn Route:* {gmaps_route_url}"
     )
-    whatsapp_url = f"https://wa.me{nearest_rider['phone']}?text={wa_text}"
-
+  whatsapp_url = f"https://wa.me{nearest_rider['phone']}?text={wa_text}"
     if st.button("✅ Confirm Okada Booking", type="primary", use_container_width=True):
         st.session_state.active_trip = {
             "pickup_name": pickup_name,
