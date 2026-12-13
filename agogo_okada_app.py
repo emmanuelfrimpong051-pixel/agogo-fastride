@@ -1,14 +1,15 @@
-import streamlit as st
-import geopandas as gpd
-import folium
-from streamlit_folium import st_folium
-from shapely.geometry import Point
 import urllib.parse
+import folium
+import geopandas as gpd
+from shapely.geometry import Point
+import streamlit as st
+from streamlit_folium import st_folium
 
 # 1. Page Config
 st.set_page_config(page_title="Agogo Okada & Dispatch", page_icon="🏍️", layout="centered")
 st.title("🏍️ Agogo FastRide & Errand Dispatch")
 st.caption("Okada goes everywhere: Pick any landmark, school, washing base, or tap the map!")
+
 
 # 2. Load Live Spatial Layers from GeoPackage
 @st.cache_data
@@ -16,6 +17,7 @@ def load_agogo_data():
     landmarks = gpd.read_file("agogo_data.gpkg", layer="landmarks")
     riders = gpd.read_file("agogo_data.gpkg", layer="riders")
     return landmarks, riders
+
 
 landmarks, riders = load_agogo_data()
 
@@ -30,7 +32,7 @@ if "active_trip" not in st.session_state:
 view_mode = st.radio(
     "Select View Mode:",
     ["🙋 Passenger Booking", "🏍️ Okada Rider View"],
-    horizontal=True
+    horizontal=True,
 )
 
 if view_mode == "🙋 Passenger Booking":
@@ -75,7 +77,7 @@ if view_mode == "🙋 Passenger Booking":
     tap_target = st.radio(
         "👆 When you tap the map below, set that exact spot as:",
         ["📍 Custom Pickup Spot", "🏁 Custom Drop-off Spot"],
-        horizontal=True
+        horizontal=True,
     )
 
     m = folium.Map(location=[pickup_lat, pickup_lon], zoom_start=15)
@@ -83,18 +85,20 @@ if view_mode == "🙋 Passenger Booking":
     folium.Marker(
         [pickup_lat, pickup_lon],
         popup=f"Pickup: {pickup_name}",
-        icon=folium.Icon(color="green", icon="play")
+        icon=folium.Icon(color="green", icon="play"),
     ).add_to(m)
 
     folium.Marker(
         [dropoff_lat, dropoff_lon],
         popup=f"Drop-off: {dropoff_name}",
-        icon=folium.Icon(color="red", icon="stop")
+        icon=folium.Icon(color="red", icon="stop"),
     ).add_to(m)
 
     folium.PolyLine(
         [[pickup_lat, pickup_lon], [dropoff_lat, dropoff_lon]],
-        color="blue", weight=4, dash_array="5, 5"
+        color="blue",
+        weight=4,
+        dash_array="5, 5",
     ).add_to(m)
 
     available_riders = riders[riders["status"] == "Available"].copy()
@@ -102,7 +106,7 @@ if view_mode == "🙋 Passenger Booking":
         folium.Marker(
             [r.geometry.y, r.geometry.x],
             popup=f"🏍️ {r['rider_name']} ({r['bike_plate']})",
-            icon=folium.Icon(color="orange", icon="bicycle", prefix="fa")
+            icon=folium.Icon(color="orange", icon="bicycle", prefix="fa"),
         ).add_to(m)
 
     map_output = st_folium(m, width=700, height=400, key="agogo_dispatch_map")
@@ -139,21 +143,28 @@ if view_mode == "🙋 Passenger Booking":
 
     st.success(f"**Matched Rider:** {nearest_rider['rider_name']} | Plate: **{nearest_rider['bike_plate']}**")
 
-    # 6. Confirm Booking + Working Google Maps & WhatsApp Links
-    gmaps_route_url = (
-        f"https://google.com"
-        f"&origin={pickup_lat},{pickup_lon}"
-        f"&destination={dropoff_lat},{dropoff_lon}"
-        f"&travelmode=two-wheeler"
+    # 6. Safe URL Construction Using urllib.parse (Guaranteed Valid Slashes & Encoding)
+    gmaps_params = urllib.parse.urlencode({
+        "api": "1",
+        "origin": f"{pickup_lat},{pickup_lon}",
+        "destination": f"{dropoff_lat},{dropoff_lon}",
+        "travelmode": "two-wheeler",
+    })
+    gmaps_route_url = urllib.parse.urlunparse(
+        ("https", "https://google.com", "/maps/dir/", "", gmaps_params, "")
     )
-    wa_text = urllib.parse.quote(
+
+    wa_message = (
         f"🏍️ *NEW AGOGO FASTRIDE BOOKING*\n"
         f"📍 *Pickup:* {pickup_name}\n"
         f"🏁 *Drop-off:* {dropoff_name}\n"
         f"💰 *Agreed Fare:* GHS {fare_ghs:.2f}\n"
         f"🗺️ *Open Route:* {gmaps_route_url}"
     )
-    whatsapp_url = f"https://wa.me{nearest_rider['phone']}?text={wa_text}"
+    wa_params = urllib.parse.urlencode({"text": wa_message})
+    whatsapp_url = urllib.parse.urlunparse(
+        ("https", "wa.me", f"/{nearest_rider['phone']}", "", wa_params, "")
+    )
 
     if st.button("✅ Confirm Okada Booking", type="primary", use_container_width=True):
         st.session_state.active_trip = {
